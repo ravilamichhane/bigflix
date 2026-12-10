@@ -375,12 +375,22 @@ func (a *App) loadMediaMeta(ctx context.Context, mediaType string, tmdbID, seaso
 		if season < 0 || episode <= 0 {
 			return mediaMeta{}, errors.New("valid season and episode are required")
 		}
+		// Series and season metadata are independent lookups; on a cold cache
+		// fetching them together halves the wait before source search starts.
+		var sd catalog.SeasonDetail
+		var sdErr error
+		sdDone := make(chan struct{})
+		go func() {
+			defer close(sdDone)
+			sd, _, _, sdErr = a.service.SeasonDetail(ctx, tmdbID, season)
+		}()
 		ser, _, _, err := a.service.SeriesDetail(ctx, tmdbID)
+		<-sdDone
 		if err != nil {
 			return mediaMeta{}, err
 		}
 		epTitle := fmt.Sprintf("Episode %d", episode)
-		if sd, _, _, err := a.service.SeasonDetail(ctx, tmdbID, season); err == nil {
+		if sdErr == nil {
 			for _, ep := range sd.Episodes {
 				if ep.EpisodeNumber == episode && ep.Name != "" {
 					epTitle = ep.Name

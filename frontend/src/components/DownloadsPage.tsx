@@ -56,10 +56,19 @@ export function DownloadsPage({ navigate }: DownloadsPageProps) {
 
   useEffect(() => {
     void load(false);
+    // Poll only while the page is visible; a background tab otherwise keeps
+    // the server walking every torrent's piece state every two seconds.
     const id = window.setInterval(() => {
-      void load(true);
+      if (!document.hidden) void load(true);
     }, 2000);
-    return () => window.clearInterval(id);
+    const onVisible = () => {
+      if (!document.hidden) void load(true);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, []);
 
   const { movies, seriesGroups } = useMemo(() => {

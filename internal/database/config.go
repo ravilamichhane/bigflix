@@ -137,13 +137,27 @@ func DefaultSubtitleProviderConfig() SubtitleProviderConfig {
 }
 
 func (s *Store) GetConfig(ctx context.Context, key string, dst any) (bool, error) {
-	var b []byte
-	err := s.db.QueryRowContext(ctx, "SELECT payload FROM app_config WHERE key=?", key).Scan(&b)
-	if err == sql.ErrNoRows {
-		return false, nil
+	s.configMu.RLock()
+	b, cached := s.configCache[key]
+	s.configMu.RUnlock()
+	if !cached {
+		err := s.db.QueryRowContext(ctx, "SELECT payload FROM app_config WHERE key=?", key).Scan(&b)
+		if err != nil && err != sql.ErrNoRows {
+			return false, err
+		}
+		if err == sql.ErrNoRows {
+			b = nil
+		}
+		s.configMu.Lock()
+		if s.configCache != nil {
+			if _, raced := s.configCache[key]; !raced {
+				s.configCache[key] = b
+			}
+		}
+		s.configMu.Unlock()
 	}
-	if err != nil {
-		return false, err
+	if b == nil {
+		return false, nil
 	}
 	if err := json.Unmarshal(b, dst); err != nil {
 		return false, err
@@ -156,8 +170,16 @@ func (s *Store) PutConfig(ctx context.Context, key string, val any) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, "INSERT INTO app_config VALUES(?,?) ON CONFLICT(key) DO UPDATE SET payload=excluded.payload", key, b)
-	return err
+	s.configMu.Lock()
+	defer s.configMu.Unlock()
+	if _, err = s.db.ExecContext(ctx, "INSERT INTO app_config VALUES(?,?) ON CONFLICT(key) DO UPDATE SET payload=excluded.payload", key, b); err != nil {
+		delete(s.configCache, key)
+		return err
+	}
+	if s.configCache != nil {
+		s.configCache[key] = b
+	}
+	return nil
 }
 
 func (s *Store) LoadTMDBToken(ctx context.Context, fallback string) string {

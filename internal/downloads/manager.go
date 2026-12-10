@@ -914,14 +914,20 @@ func (m *Manager) status(j *job) Status {
 		ext := strings.ToLower(filepath.Ext(j.file.Path()))
 		s.Direct = directExt(ext)
 		s.Playable = s.Direct || FFmpeg != ""
-		pieceLen := j.t.Info().PieceLength
-		offset := j.file.Offset()
-		end := offset + s.Size
-		for p := int(offset / pieceLen); p < int((end+pieceLen-1)/pieceLen); p++ {
-			if !j.t.PieceState(p).Complete {
-				break
+		if s.State == "complete" {
+			// Every piece is present; skip walking thousands of pieces (each a
+			// torrent-lock round trip) on every status poll.
+			s.Buffered = s.Size
+		} else {
+			pieceLen := j.t.Info().PieceLength
+			offset := j.file.Offset()
+			end := offset + s.Size
+			for p := int(offset / pieceLen); p < int((end+pieceLen-1)/pieceLen); p++ {
+				if !j.t.PieceState(p).Complete {
+					break
+				}
+				s.Buffered += min(end, int64(p+1)*pieceLen) - max(offset, int64(p)*pieceLen)
 			}
-			s.Buffered += min(end, int64(p+1)*pieceLen) - max(offset, int64(p)*pieceLen)
 		}
 	}
 	if j.record.ReplacedByHash != "" {

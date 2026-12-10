@@ -411,8 +411,17 @@ func (s *Service) browseMixedNew(ctx context.Context, page int) (CatalogFeed, er
 	mv := newReleaseFilters()
 	mv.Set("page", strconv.Itoa(page))
 	mv.Set("include_adult", "false")
+	// The two feeds are independent; fetch them concurrently so a cold load
+	// costs one TMDB round trip instead of two.
+	var tv CatalogFeed
+	var tErr error
+	tvDone := make(chan struct{})
+	go func() {
+		defer close(tvDone)
+		tv, tErr = s.fetchTMDBList(ctx, "tv/on_the_air", url.Values{"page": {strconv.Itoa(page)}}, time.Hour, "tv", page, "", "")
+	}()
 	movies, mErr := s.fetchTMDBList(ctx, "discover/movie", mv, time.Hour, "movie", page, "", "")
-	tv, tErr := s.fetchTMDBList(ctx, "tv/on_the_air", url.Values{"page": {strconv.Itoa(page)}}, time.Hour, "tv", page, "", "")
+	<-tvDone
 	if mErr != nil && tErr != nil {
 		return CatalogFeed{}, mErr
 	}

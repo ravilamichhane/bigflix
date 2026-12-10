@@ -164,11 +164,10 @@ func NewWithRestart(service *catalog.Service, engine *downloads.Manager, restart
 		if err != nil {
 			return nil, err
 		}
-		indexHTML, err := fs.ReadFile(dist, "index.html")
+		static, err := loadStaticAssets(dist)
 		if err != nil {
 			return nil, err
 		}
-		fileServer := http.FileServer(http.FS(dist))
 		mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 			if r.Method != http.MethodGet && r.Method != http.MethodHead {
 				http.NotFound(w, r)
@@ -176,8 +175,8 @@ func NewWithRestart(service *catalog.Service, engine *downloads.Manager, restart
 			}
 			clean := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
 			if clean != "" {
-				if info, err := fs.Stat(dist, clean); err == nil && !info.IsDir() {
-					fileServer.ServeHTTP(w, r)
+				if asset, ok := static.files[clean]; ok {
+					asset.serve(w, r, strings.HasPrefix(clean, "assets/"))
 					return
 				}
 				if strings.HasPrefix(clean, "assets/") || strings.HasPrefix(clean, "vendor/") {
@@ -185,11 +184,7 @@ func NewWithRestart(service *catalog.Service, engine *downloads.Manager, restart
 					return
 				}
 			}
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.WriteHeader(http.StatusOK)
-			if r.Method == http.MethodGet {
-				_, _ = w.Write(indexHTML)
-			}
+			static.index.serve(w, r, false)
 		})
 	}
 

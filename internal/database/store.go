@@ -6,12 +6,22 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	_ "modernc.org/sqlite"
 )
 
-type Store struct{ db *sql.DB }
+type Store struct {
+	db *sql.DB
+
+	// configCache holds raw app_config payloads. Settings are read on hot
+	// paths (every source resolve, downloads list and scheduler tick) but only
+	// change from the Settings page, so they are served from memory and
+	// refreshed on PutConfig.
+	configMu    sync.RWMutex
+	configCache map[string][]byte // nil value: key known to be absent
+}
 
 func Open(filename string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(filename), 0700); err != nil {
@@ -54,7 +64,7 @@ func Open(filename string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("initialize database: %w", err)
 	}
-	s := &Store{db}
+	s := &Store{db: db, configCache: map[string][]byte{}}
 	if err := s.migrateSubtitles(); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrate subtitles: %w", err)

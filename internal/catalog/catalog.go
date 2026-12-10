@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/sync/singleflight"
 )
 
 type Torrent struct {
@@ -63,6 +65,9 @@ type Service struct {
 	slots        chan struct{}
 	mu           sync.Mutex
 	blockedUntil time.Time
+	// inflight collapses concurrent requests for the same upstream URL into a
+	// single provider call (e.g. a page and its prefetch, or several tabs).
+	inflight singleflight.Group
 }
 
 var validHash = regexp.MustCompile(`(?i)^[a-f0-9]{40}$`)
@@ -116,7 +121,7 @@ func New(store *database.Store, base, token string) (*Service, error) {
 	if store != nil {
 		token = store.LoadTMDBToken(context.Background(), token)
 	}
-	return &Service{store: store, base: strings.TrimRight(base, "/") + "/", tmdb: "https://api.themoviedb.org/3/", token: strings.TrimSpace(token), client: PublicClient(), slots: make(chan struct{}, 2)}, nil
+	return &Service{store: store, base: strings.TrimRight(base, "/") + "/", tmdb: "https://api.themoviedb.org/3/", token: strings.TrimSpace(token), client: PublicClient(), slots: make(chan struct{}, 4)}, nil
 }
 func (s *Service) getToken() string {
 	s.mu.Lock()
@@ -140,9 +145,28 @@ func (s *Service) Store() *database.Store { return s.store }
 func (s *Service) YTSBase() string        { return s.base }
 func (s *Service) fetch(ctx context.Context, address string, ttl time.Duration, auth bool, validate func([]byte) error) ([]byte, time.Time, bool, error) {
 	cached, at, cacheErr := s.store.Get(ctx, address)
-	if cacheErr == nil && time.Since(at) < ttl && validate(cached) == nil {
+	// Snapshots are only stored after passing validate, so a fresh hit can be
+	// returned without decoding the whole payload a second time.
+	if cacheErr == nil && time.Since(at) < ttl {
 		return cached, at, false, nil
 	}
+	type fetched struct {
+		b     []byte
+		at    time.Time
+		stale bool
+	}
+	// The shared call must not die with whichever caller happened to start it;
+	// the HTTP client timeout still bounds it.
+	shared := context.WithoutCancel(ctx)
+	v, err, _ := s.inflight.Do(address, func() (any, error) {
+		b, at, stale, err := s.fetchUpstream(shared, address, auth, validate, cached, at, cacheErr)
+		return fetched{b, at, stale}, err
+	})
+	f, _ := v.(fetched)
+	return f.b, f.at, f.stale, err
+}
+
+func (s *Service) fetchUpstream(ctx context.Context, address string, auth bool, validate func([]byte) error, cached []byte, at time.Time, cacheErr error) ([]byte, time.Time, bool, error) {
 	fallback := func(err error) ([]byte, time.Time, bool, error) {
 		if cacheErr == nil && validate(cached) == nil {
 			return cached, at, true, nil
