@@ -20,8 +20,11 @@ import {
   saveSubtitleStyle,
   type SubtitleStyle,
 } from "../subtitleStyle";
+import { isBackKey, remoteKey, useTvMode } from "../tv";
+import { findNext, focusableIn } from "../spatialNav";
 import type { WebkitVideoElement } from "../types";
 import {
+  ArrowLeftIcon,
   CheckIcon,
   ChevronDownIcon,
   ExitFullscreenIcon,
@@ -31,6 +34,8 @@ import {
   RefreshIcon,
   SkipBackIcon,
   SkipForwardIcon,
+  SkipNextIcon,
+  SlidersIcon,
   SubtitlesIcon,
   VolumeIcon,
   VolumeMuteIcon,
@@ -45,6 +50,19 @@ interface VideoPlayerProps {
   retrySignal?: number;
   onCodecNoteChange?: (note: string) => void;
   onNearEnd?: (nearEnd: boolean) => void;
+  /** Shown over the video in fullscreen / TV mode. */
+  title?: string;
+  subtitle?: string;
+  onBack?: () => void;
+  backLabel?: string;
+  onNext?: () => void;
+  nextLabel?: string;
+  onPrev?: () => void;
+  /** Show the "Up next" card inside the player (near the end of an episode). */
+  upNext?: { code: string; name: string; busy?: boolean } | null;
+  onOpenSources?: () => void;
+  /** Fill the whole viewport (TV mode). */
+  immersive?: boolean;
 }
 
 type QualityMode = "auto" | "original" | "2160" | "1440" | "1080" | "720" | "480";
@@ -142,7 +160,18 @@ export function VideoPlayer({
   retrySignal = 0,
   onCodecNoteChange,
   onNearEnd,
+  title,
+  subtitle,
+  onBack,
+  backLabel = "Back",
+  onNext,
+  nextLabel,
+  onPrev,
+  upNext = null,
+  onOpenSources,
+  immersive = false,
 }: VideoPlayerProps) {
+  const tv = useTvMode();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<WebkitVideoElement | null>(null);
   const scrubRef = useRef<HTMLDivElement | null>(null);
@@ -182,6 +211,8 @@ export function VideoPlayer({
     side: "left" | "right" | "center";
   } | null>(null);
   const [scrubTime, setScrubTime] = useState<number | null>(null);
+  const [hoverTime, setHoverTime] = useState<number | null>(null);
+  const [scrubFocused, setScrubFocused] = useState(false);
 
   // Mutable engine refs
   const latestRef = useRef<DownloadStatus | null>(null);
@@ -248,7 +279,16 @@ export function VideoPlayer({
       hideTimerRef.current = undefined;
     }
     if (!keepOpen) {
-      const delay = document.fullscreenElement ? 2500 : 3500;
+      const container = containerRef.current;
+      const keyboardFocus =
+        !!container &&
+        container.contains(document.activeElement) &&
+        document.activeElement !== container;
+      const delay = keyboardFocus
+        ? 6000
+        : document.fullscreenElement || container?.classList.contains("kp-immersive")
+          ? 3000
+          : 3500;
       hideTimerRef.current = window.setTimeout(() => {
         if (
           wantPlayRef.current &&
@@ -258,6 +298,12 @@ export function VideoPlayer({
           !document.querySelector("dialog[open]")
         ) {
           setControlsVisible(false);
+          const c = containerRef.current;
+          // Hidden controls must not keep focus, or the next arrow press would
+          // move between invisible buttons instead of seeking.
+          if (c && c.contains(document.activeElement) && document.activeElement !== c) {
+            c.focus({ preventScroll: true });
+          }
         }
       }, delay);
     }
@@ -329,10 +375,15 @@ export function VideoPlayer({
       }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" || isBackKey(e)) {
+        e.preventDefault();
+        const trigger = (qualityOpenRef.current ? qualityMenuRef : audioMenuRef).current?.querySelector<HTMLElement>(
+          ".kp-pill-btn",
+        );
         setQualityOpen(false);
         setAudioOpen(false);
         showControls(false);
+        trigger?.focus({ preventScroll: true });
       }
     };
     document.addEventListener("pointerdown", onPointerDown);
@@ -1456,70 +1507,244 @@ export function VideoPlayer({
     void startPlaybackRef.current(pos);
   }, []);
 
-  // Keyboard shortcuts
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      const target = event.target as HTMLElement | null;
-      if (
-        event.defaultPrevented ||
-        event.altKey ||
-        event.ctrlKey ||
-        event.metaKey ||
-        document.querySelector("dialog[open]") ||
-        target?.closest("input, textarea, select, [contenteditable], [role=slider]")
-      ) {
-        return;
-      }
-      const key = event.key.toLowerCase();
-      if (key === " " && target?.closest("button, a")) return;
-      if (
-        ![
-          " ",
-          "k",
-          "arrowleft",
-          "arrowright",
-          "j",
-          "l",
-          "arrowup",
-          "arrowdown",
-          "m",
-          "f",
-          "c",
-        ].includes(key)
-      ) {
-        return;
-      }
-      event.preventDefault();
-      if (event.repeat && [" ", "k", "m", "f", "c"].includes(key)) return;
+  // Keyboard, remote control and D-pad handling.
+  //
+  // - Controls hidden / nothing focused: Left/Right seek, Enter/OK toggles play,
+  //   Up/Down reveal the controls (TV) or change volume (desktop).
+  // - A control focused: arrows move focus between controls; on the timeline
+  //   Left/Right seek instead.
+  // - Media keys (play/pause/rewind/fast-forward/next/previous) work anywhere.
+  // - Back: close menu → hide controls → leave fullscreen → leave the player.
+  const navStateRef = useRef({ onBack, onNext, onPrev, tv, immersive });
+  navStateRef.current = { onBack, onNext, onPrev, tv, immersive };
 
+  useEffect(() => {
+    function focusControl(el: HTMLElement | null | undefined) {
+      if (!el) return;
+      el.focus({ preventScroll: true });
+    }
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (document.querySelector("dialog[open]")) return;
+      const container = containerRef.current;
+      if (!container) return;
+      const nav = navStateRef.current;
+      const target = event.target as HTMLElement | null;
+      const onBody = !target || target === document.body || target === document.documentElement;
+      const inside = !!target && container.contains(target);
+      if (!onBody && !inside && target?.closest("input, textarea, select, [contenteditable]")) return;
+
+      const key = remoteKey(event);
+      const lower = key.length === 1 ? key.toLowerCase() : key;
       const video = videoRef.current;
-      if (key === " " || key === "k") {
-        togglePlay();
-      } else if (key === "arrowleft") {
-        seekBy(-5, "left");
-      } else if (key === "arrowright") {
-        seekBy(5, "right");
-      } else if (key === "j") {
-        seekBy(-10, "left");
-      } else if (key === "l") {
-        seekBy(10, "right");
-      } else if (key === "arrowup" && video) {
-        video.volume = Math.min(1, video.volume + 0.05);
-        video.muted = false;
-      } else if (key === "arrowdown" && video) {
-        video.volume = Math.max(0, video.volume - 0.05);
-      } else if (key === "m") {
-        toggleMute();
-      } else if (key === "f") {
-        toggleFullscreen();
-      } else if (key === "c") {
-        setSubOpenSignal((n) => n + 1);
+      const menuOpen = qualityOpenRef.current || audioOpenRef.current;
+      const focused = inside && target !== container ? target : null;
+      const handled = () => {
+        event.preventDefault();
+        event.stopPropagation();
+      };
+
+      // Media keys from remotes and keyboards.
+      switch (key) {
+        case "MediaPlayPause":
+          handled();
+          togglePlay();
+          return;
+        case "MediaPlay":
+          handled();
+          if (!video || video.paused) togglePlay();
+          return;
+        case "MediaPause":
+        case "MediaStop":
+          handled();
+          if (video && !video.paused) togglePlay();
+          return;
+        case "MediaRewind":
+          handled();
+          seekBy(-30, "left");
+          return;
+        case "MediaFastForward":
+          handled();
+          seekBy(30, "right");
+          return;
+        case "MediaTrackNext":
+          if (nav.onNext) {
+            handled();
+            nav.onNext();
+          }
+          return;
+        case "MediaTrackPrevious":
+          if (nav.onPrev) {
+            handled();
+            nav.onPrev();
+          }
+          return;
       }
+
+      // Back / Escape.
+      if (isBackKey(event) || key === "Escape") {
+        if (!onBody && !inside) return;
+        if (menuOpen) return; // the menu's own handler closes it
+        if (focused) {
+          // First Back steps out of the controls (and hides them while playing).
+          handled();
+          if (playing) setControlsVisible(false);
+          container.focus({ preventScroll: true });
+          return;
+        }
+        if (document.fullscreenElement) {
+          if (key !== "Escape") {
+            handled();
+            void document.exitFullscreen().catch(() => {});
+          }
+          return;
+        }
+        if (nav.onBack && (nav.tv || nav.immersive)) {
+          handled();
+          nav.onBack();
+        }
+        return;
+      }
+
+      if (!onBody && !inside) {
+        // Focus is elsewhere on the page: only the letter shortcuts apply.
+        if (!["k", "j", "l", "m", "f", "c"].includes(lower)) return;
+      }
+
+      const dirKey = key.startsWith("Arrow") ? key : "";
+      if (dirKey) {
+        if (menuOpen) return; // menus handle their own arrows
+        const isScrub = !!focused && focused === scrubRef.current;
+        const isRange = focused instanceof HTMLInputElement && focused.type === "range";
+        const step = event.repeat ? 30 : 10;
+
+        if (isScrub && (dirKey === "ArrowLeft" || dirKey === "ArrowRight")) {
+          handled();
+          seekBy(dirKey === "ArrowLeft" ? -step : step, dirKey === "ArrowLeft" ? "left" : "right");
+          showControls(false);
+          return;
+        }
+        if (isRange && (dirKey === "ArrowLeft" || dirKey === "ArrowRight")) {
+          showControls(false);
+          return; // native slider step
+        }
+
+        if (focused) {
+          handled();
+          showControls(false);
+          const dir =
+            dirKey === "ArrowLeft"
+              ? "left"
+              : dirKey === "ArrowRight"
+                ? "right"
+                : dirKey === "ArrowUp"
+                  ? "up"
+                  : "down";
+          const candidates = focusableIn(container).filter((el) => !el.closest(".kp-menu"));
+          focusControl(findNext(focused.getBoundingClientRect(), dir, candidates, focused));
+          return;
+        }
+
+        // Nothing in the player is focused.
+        handled();
+        if (dirKey === "ArrowLeft" || dirKey === "ArrowRight") {
+          seekBy(dirKey === "ArrowLeft" ? -step : step, dirKey === "ArrowLeft" ? "left" : "right");
+          return;
+        }
+        if (nav.tv || nav.immersive) {
+          showControls(false);
+          focusControl(
+            dirKey === "ArrowUp"
+              ? container.querySelector<HTMLElement>(".kp-top .kp-pill-btn, .kp-top button")
+              : scrubRef.current,
+          );
+          return;
+        }
+        if (video) {
+          const next =
+            dirKey === "ArrowUp"
+              ? Math.min(1, video.volume + 0.05)
+              : Math.max(0, video.volume - 0.05);
+          video.volume = next;
+          if (dirKey === "ArrowUp") video.muted = false;
+          flashSeek(`Volume ${Math.round(next * 100)}%`, "center");
+          showControls(false);
+        }
+        return;
+      }
+
+      if (key === "Enter" || lower === " " || lower === "k") {
+        // Buttons and links handle Enter/Space themselves.
+        if (focused && focused !== scrubRef.current && focused.closest("button, a, input")) {
+          showControls(false);
+          return;
+        }
+        if (key === "Enter" && !onBody && !inside) return;
+        handled();
+        if (event.repeat) return;
+        togglePlay();
+        return;
+      }
+
+      if (!["j", "l", "m", "f", "c"].includes(lower)) {
+        // Any other key while watching just wakes the controls.
+        if (inside || onBody) showControls(false);
+        return;
+      }
+      handled();
+      if (event.repeat && ["m", "f", "c"].includes(lower)) return;
+      if (lower === "j") seekBy(-10, "left");
+      else if (lower === "l") seekBy(10, "right");
+      else if (lower === "m") toggleMute();
+      else if (lower === "f") toggleFullscreen();
+      else if (lower === "c") setSubOpenSignal((n) => n + 1);
     }
 
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [seekBy, toggleFullscreen, toggleMute, togglePlay]);
+  }, [flashSeek, playing, seekBy, showControls, toggleFullscreen, toggleMute, togglePlay]);
+
+  // TV / immersive: put focus on the player so the remote drives it at once.
+  useEffect(() => {
+    if (!immersive && !tv) return;
+    const c = containerRef.current;
+    if (c && (document.activeElement === document.body || !document.activeElement)) {
+      c.focus({ preventScroll: true });
+    }
+  }, [immersive, tv]);
+
+  // Menus: focus the selected item on open; Up/Down/Home/End move inside.
+  useEffect(() => {
+    const ref = qualityOpen ? qualityMenuRef : audioOpen ? audioMenuRef : null;
+    if (!ref) return;
+    const menu = ref.current?.querySelector<HTMLElement>(".kp-menu");
+    if (!menu) return;
+    const items = () => Array.from(menu.querySelectorAll<HTMLElement>(".kp-menu-item"));
+    const selected = menu.querySelector<HTMLElement>('.kp-menu-item[aria-checked="true"]') || items()[0];
+    selected?.focus({ preventScroll: true });
+    selected?.scrollIntoView({ block: "nearest" });
+    const onMenuKey = (e: KeyboardEvent) => {
+      const list = items();
+      const idx = list.indexOf(document.activeElement as HTMLElement);
+      let next = -1;
+      if (e.key === "ArrowDown") next = (idx + 1) % list.length;
+      else if (e.key === "ArrowUp") next = (idx - 1 + list.length) % list.length;
+      else if (e.key === "Home") next = 0;
+      else if (e.key === "End") next = list.length - 1;
+      else if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Tab") {
+        e.preventDefault();
+        return;
+      }
+      if (next >= 0) {
+        e.preventDefault();
+        list[next].focus({ preventScroll: true });
+        list[next].scrollIntoView({ block: "nearest" });
+      }
+    };
+    menu.addEventListener("keydown", onMenuKey);
+    return () => menu.removeEventListener("keydown", onMenuKey);
+  }, [qualityOpen, audioOpen]);
 
   const calcScrubTime = (clientX: number): number => {
     const el = scrubRef.current;
@@ -1615,7 +1840,15 @@ export function VideoPlayer({
   return (
     <div
       ref={containerRef}
-      className={`kp ${uiOpen ? "kp-ui-open" : ""} ${isFullscreen ? "kp-fs" : ""}`}
+      className={`kp ${uiOpen ? "kp-ui-open" : ""} ${isFullscreen ? "kp-fs" : ""} ${
+        immersive ? "kp-immersive" : ""
+      } ${tv ? "kp-tv" : ""} ${title ? "has-title" : ""}`}
+      data-nav="native"
+      tabIndex={-1}
+      aria-label={title ? `Player: ${title}` : "Video player"}
+      onFocus={(e) => {
+        if (e.target !== e.currentTarget) showControls(false);
+      }}
       onPointerMove={(e) => {
         if (e.pointerType !== "mouse") return;
         if (lastPointerRef.current.x === e.clientX && lastPointerRef.current.y === e.clientY) {
@@ -1674,12 +1907,50 @@ export function VideoPlayer({
 
       {/* Top Overlay Bar: Status pill + Resolution Dropdown */}
       <div className="kp-top" onClick={(e) => e.stopPropagation()}>
-        <span className="kp-status-pill" role="status" aria-live="polite">
-          <span className={`kp-status-dot ${playing && !buffering ? "live" : ""}`} />
-          {statusText}
-        </span>
+        <div className="kp-top-left">
+          {onBack && (
+            <button
+              type="button"
+              className="kp-icon-btn kp-back"
+              aria-label={backLabel}
+              title={backLabel}
+              onClick={() => {
+                if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+                onBack();
+              }}
+            >
+              <ArrowLeftIcon size={20} />
+            </button>
+          )}
+          {title && (
+            <div className="kp-title">
+              <strong>{title}</strong>
+              {subtitle && <span>{subtitle}</span>}
+            </div>
+          )}
+          <span
+            className={`kp-status-pill ${playing && !buffering && !fatalError ? "is-quiet" : ""}`}
+            role="status"
+            aria-live="polite"
+          >
+            <span className={`kp-status-dot ${playing && !buffering ? "live" : ""}`} />
+            {statusText}
+          </span>
+        </div>
 
         <div className="kp-top-actions">
+          {onOpenSources && (
+            <button
+              type="button"
+              className="kp-pill-btn"
+              aria-label="Switch source"
+              title="Switch source"
+              onClick={onOpenSources}
+            >
+              <SlidersIcon size={13} />
+              <span className="kp-pill-label">Sources</span>
+            </button>
+          )}
           {audioTracks.length > 0 && (
             <div className="kp-dropdown" ref={audioMenuRef}>
               <button
@@ -1862,30 +2133,58 @@ export function VideoPlayer({
 
       {/* Bottom Scrubber & Action Row */}
       <div className="kp-bottom" onClick={(e) => e.stopPropagation()}>
-        <div
-          ref={scrubRef}
-          className={`kp-scrub ${scrubTime !== null ? "active" : ""}`}
-          role="slider"
-          aria-label="Seek timeline"
-          aria-valuemin={0}
-          aria-valuemax={Math.floor(duration)}
-          aria-valuenow={Math.floor(displayTime)}
-          tabIndex={0}
-          onPointerDown={onScrubDown}
-          onPointerMove={onScrubMove}
-          onPointerUp={onScrubUp}
-          onPointerCancel={onScrubUp}
-        >
-          <div className="kp-scrub-rail">
-            <div className="kp-scrub-buf" style={{ width: `${bufferedPct}%` }} />
-            <div className="kp-scrub-fill" style={{ width: `${playedPct}%` }} />
-            <div className="kp-scrub-knob" style={{ left: `${playedPct}%` }} />
-          </div>
-          {scrubTime !== null && (
-            <div className="kp-scrub-tip" style={{ left: `${playedPct}%` }}>
-              {formatClock(scrubTime)}
+        <div className="kp-timeline">
+          <span className="kp-time-now">{formatClock(displayTime)}</span>
+          <div
+            ref={scrubRef}
+            className={`kp-scrub ${scrubTime !== null ? "active" : ""}`}
+            role="slider"
+            aria-label="Seek timeline"
+            aria-valuemin={0}
+            aria-valuemax={Math.floor(duration)}
+            aria-valuenow={Math.floor(displayTime)}
+            aria-valuetext={`${formatClock(displayTime)} of ${formatClock(duration)}`}
+            tabIndex={0}
+            onPointerDown={onScrubDown}
+            onPointerMove={(e) => {
+              onScrubMove(e);
+              if (e.pointerType === "mouse" && duration > 0) setHoverTime(calcScrubTime(e.clientX));
+            }}
+            onPointerLeave={() => setHoverTime(null)}
+            onPointerUp={onScrubUp}
+            onPointerCancel={onScrubUp}
+            onFocus={() => setScrubFocused(true)}
+            onBlur={() => setScrubFocused(false)}
+          >
+            <div className="kp-scrub-rail">
+              <div className="kp-scrub-buf" style={{ width: `${bufferedPct}%` }} />
+              {hoverTime !== null && scrubTime === null && (
+                <div
+                  className="kp-scrub-hover"
+                  style={{ width: `${duration > 0 ? Math.min(100, (hoverTime / duration) * 100) : 0}%` }}
+                />
+              )}
+              <div className="kp-scrub-fill" style={{ width: `${playedPct}%` }} />
+              <div className="kp-scrub-knob" style={{ left: `${playedPct}%` }} />
             </div>
-          )}
+            {(scrubTime !== null || hoverTime !== null || scrubFocused) && duration > 0 && (
+              <div
+                className="kp-scrub-tip"
+                style={{
+                  left: `${
+                    scrubTime === null && hoverTime !== null
+                      ? Math.min(100, (hoverTime / duration) * 100)
+                      : playedPct
+                  }%`,
+                }}
+              >
+                {formatClock(scrubTime ?? hoverTime ?? displayTime)}
+              </div>
+            )}
+          </div>
+          <span className="kp-time-left">
+            {duration > 0 ? `-${formatClock(Math.max(0, duration - displayTime))}` : "0:00"}
+          </span>
         </div>
 
         <div className="kp-row">
@@ -1898,6 +2197,26 @@ export function VideoPlayer({
               onClick={togglePlay}
             >
               {playing ? <PauseIcon size={18} /> : <PlayIcon size={18} />}
+            </button>
+            <button
+              type="button"
+              className="kp-btn kp-desktop-only"
+              disabled={!started}
+              aria-label="Back 10 seconds"
+              title="Back 10s (J)"
+              onClick={() => seekBy(-10, "left")}
+            >
+              <SkipBackIcon size={18} />
+            </button>
+            <button
+              type="button"
+              className="kp-btn kp-desktop-only"
+              disabled={!started}
+              aria-label="Forward 10 seconds"
+              title="Forward 10s (L)"
+              onClick={() => seekBy(10, "right")}
+            >
+              <SkipForwardIcon size={18} />
             </button>
 
             <div className="kp-vol">
@@ -1931,14 +2250,21 @@ export function VideoPlayer({
               />
             </div>
 
-            <span className="kp-time">
-              {formatClock(displayTime)}
-              <span className="kp-time-sep">/</span>
-              {formatClock(duration)}
-            </span>
           </div>
 
           <div className="kp-row-right">
+            {onNext && (
+              <button
+                type="button"
+                className="kp-btn kp-next"
+                aria-label={nextLabel ? `Next episode, ${nextLabel}` : "Next episode"}
+                title="Next episode"
+                onClick={onNext}
+              >
+                <SkipNextIcon size={16} />
+                <span>{nextLabel ? `Next · ${nextLabel}` : "Next episode"}</span>
+              </button>
+            )}
             <button
               type="button"
               className="kp-btn kp-rate"
@@ -1974,6 +2300,24 @@ export function VideoPlayer({
           </div>
         </div>
       </div>
+
+      {upNext && onNext && (
+        <div className="kp-upnext" onClick={(e) => e.stopPropagation()}>
+          <div className="kp-upnext-copy">
+            <span>Up next · {upNext.code}</span>
+            <strong>{upNext.name}</strong>
+          </div>
+          <button
+            type="button"
+            className="kp-upnext-btn"
+            disabled={upNext.busy}
+            onClick={onNext}
+          >
+            <PlayIcon size={15} />
+            {upNext.busy ? "Starting…" : "Play now"}
+          </button>
+        </div>
+      )}
 
       <SubtitleDialog
         hash={hash}

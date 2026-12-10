@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { client, errMessage, formatBytes, mediaUrl } from "../api";
 import type { DownloadStatus, Episode } from "../gen/bigflix/v1/bigflix_pb";
+import { useTvMode } from "../tv";
 import type { NavigateFn } from "../types";
 import {
   ArrowLeftIcon,
@@ -50,6 +51,7 @@ export function WatchPage({ hash, fileIndex, navigate }: WatchPageProps) {
   const [nearEnd, setNearEnd] = useState(false);
   const [seasonEpisodes, setSeasonEpisodes] = useState<Episode[]>([]);
   const [switchingEp, setSwitchingEp] = useState(false);
+  const tv = useTvMode();
 
   const handleNearEnd = useCallback((v: boolean) => {
     setNearEnd(v);
@@ -259,7 +261,7 @@ export function WatchPage({ hash, fileIndex, navigate }: WatchPageProps) {
       : `/media/${hash}?download=1`;
 
   return (
-    <div className="watch-shell">
+    <div className={`watch-shell ${tv ? "is-immersive" : ""}`}>
       <div className="watch-top">
         <div className="watch-top-nav">
           <a
@@ -346,6 +348,28 @@ export function WatchPage({ hash, fileIndex, navigate }: WatchPageProps) {
               retrySignal={retrySignal}
               onCodecNoteChange={setCodecNote}
               onNearEnd={handleNearEnd}
+              immersive={tv}
+              title={latest?.title}
+              subtitle={
+                isEpisode
+                  ? [epTag(currentSeason, currentEpisode), latest?.episodeTitle].filter(Boolean).join(" · ")
+                  : undefined
+              }
+              onBack={() => navigate(backHref)}
+              backLabel={`Back to ${backLabel}`}
+              onNext={nextEpisode && !switchingEp ? () => void jumpEpisode(nextEpisode) : undefined}
+              nextLabel={nextEpisode ? epTag(nextEpisode.seasonNumber, nextEpisode.episodeNumber) : undefined}
+              onPrev={prevEpisode && !switchingEp ? () => void jumpEpisode(prevEpisode) : undefined}
+              upNext={
+                nearEnd && nextEpisode
+                  ? {
+                      code: epTag(nextEpisode.seasonNumber, nextEpisode.episodeNumber),
+                      name: nextEpisode.name || `Episode ${nextEpisode.episodeNumber}`,
+                      busy: switchingEp,
+                    }
+                  : null
+              }
+              onOpenSources={latest && latest.tmdbId > 0 ? () => setShowSources(true) : undefined}
             />
           </div>
 

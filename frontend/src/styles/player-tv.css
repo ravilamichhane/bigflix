@@ -1,0 +1,694 @@
+/* ==========================================================================
+   KINO CINEMA PLAYER — v2 chrome, keyboard/remote focus, immersive TV mode
+   and app-wide 10-foot (TV) scaling. Loaded after player.css.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   Player chrome
+   -------------------------------------------------------------------------- */
+.kp:focus {
+  outline: none;
+}
+
+.kp-scrim {
+  background:
+    linear-gradient(to bottom, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0.3) 16%, transparent 32%),
+    linear-gradient(to top, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.45) 28%, transparent 55%);
+}
+
+.kp-top {
+  padding: 14px 16px;
+  align-items: flex-start;
+}
+
+.kp-top-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.kp-icon-btn {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(12, 11, 10, 0.5);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #f5f2eb;
+  transition: background var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+}
+
+.kp-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.kp-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.6);
+}
+
+.kp-title strong {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kp-title span {
+  font-size: 13px;
+  color: rgba(245, 242, 235, 0.75);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Title & back live inside the video only when the page around it is gone. */
+.kp:not(.kp-fs):not(.kp-immersive) .kp-title,
+.kp:not(.kp-fs):not(.kp-immersive) .kp-back {
+  display: none;
+}
+
+/* While playing smoothly the status pill steps aside (still announced). */
+.kp-status-pill.is-quiet {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.kp-pill-btn svg {
+  flex-shrink: 0;
+}
+
+/* Timeline with elapsed / remaining time */
+.kp-bottom {
+  padding: 10px 16px 12px;
+  gap: 2px;
+}
+
+.kp-timeline {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.kp-time-now,
+.kp-time-left {
+  flex-shrink: 0;
+  min-width: 48px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(245, 242, 235, 0.92);
+}
+
+.kp-time-left {
+  text-align: right;
+  color: rgba(245, 242, 235, 0.7);
+}
+
+.kp-timeline .kp-scrub {
+  flex: 1;
+  min-width: 0;
+}
+
+.kp-scrub {
+  outline: none;
+}
+
+.kp-scrub-hover {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: var(--r-full);
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.kp-scrub:focus-visible .kp-scrub-rail {
+  height: 8px;
+  box-shadow: 0 0 0 2px rgba(232, 185, 84, 0.45);
+}
+
+.kp-scrub:focus-visible .kp-scrub-knob {
+  transform: translate(-50%, -50%) scale(1.25);
+  box-shadow: 0 0 0 4px rgba(232, 185, 84, 0.35), 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+
+.kp-row {
+  margin-top: 2px;
+}
+
+.kp-next {
+  gap: 6px;
+  padding: 0 12px;
+  margin-right: 4px;
+  border-radius: var(--r-full);
+  background: rgba(255, 255, 255, 0.1);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.kp-next:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* Keyboard / remote focus inside the player */
+.kp .kp-btn:focus-visible,
+.kp .kp-pill-btn:focus-visible,
+.kp .kp-icon-btn:focus-visible,
+.kp .kp-skip-hero:focus-visible,
+.kp .kp-upnext-btn:focus-visible,
+.kp .kp-menu-item:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+
+.kp .kp-btn:focus-visible {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.kp .kp-play-hero:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 4px;
+  transform: scale(1.08);
+}
+
+.kp .kp-icon-btn:focus-visible,
+.kp .kp-skip-hero:focus-visible {
+  border-radius: 50%;
+  transform: scale(1.08);
+}
+
+.kp-menu-item:focus {
+  outline: none;
+}
+
+.kp-menu-item:focus-visible {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* Up next card */
+.kp-upnext {
+  position: absolute;
+  right: 18px;
+  bottom: 104px;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: min(420px, calc(100% - 36px));
+  padding: 14px 14px 14px 18px;
+  border-radius: var(--r-md);
+  background: rgba(16, 15, 13, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+  animation: kp-upnext-in 380ms var(--ease) both;
+}
+
+@keyframes kp-upnext-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.kp-upnext-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.kp-upnext-copy span {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.kp-upnext-copy strong {
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kp-upnext-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+
+.kp-upnext-btn:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.kp-upnext-btn:disabled {
+  opacity: 0.6;
+}
+
+/* --------------------------------------------------------------------------
+   Immersive (TV) player: fills the viewport like a native app
+   -------------------------------------------------------------------------- */
+.kp.kp-immersive {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  z-index: 70;
+}
+
+html:has(.watch-shell.is-immersive) {
+  overflow: hidden;
+}
+
+.kp.kp-immersive:not(.kp-ui-open),
+.kp.kp-immersive:not(.kp-ui-open) * {
+  cursor: none !important;
+}
+
+/* Larger, 10-foot controls for fullscreen and TV */
+.kp-fs .kp-top,
+.kp-immersive .kp-top {
+  padding: 24px 32px;
+}
+
+.kp-fs .kp-bottom,
+.kp-immersive .kp-bottom {
+  padding: 16px 32px 24px;
+}
+
+.kp-fs .kp-title strong,
+.kp-immersive .kp-title strong {
+  font-size: 22px;
+}
+
+.kp-fs .kp-title span,
+.kp-immersive .kp-title span {
+  font-size: 15px;
+}
+
+.kp-tv.kp-immersive .kp-top {
+  padding: 40px 64px;
+}
+
+.kp-tv.kp-immersive .kp-bottom {
+  padding: 20px 64px 44px;
+  gap: 10px;
+}
+
+.kp-tv .kp-icon-btn {
+  width: 56px;
+  height: 56px;
+}
+
+.kp-tv .kp-icon-btn svg {
+  width: 26px;
+  height: 26px;
+}
+
+.kp-tv .kp-title strong {
+  font-size: 32px;
+}
+
+.kp-tv .kp-title span {
+  font-size: 19px;
+}
+
+.kp-tv .kp-pill-btn {
+  height: 44px;
+  padding: 0 18px;
+  font-size: 16px;
+  gap: 8px;
+}
+
+.kp-tv .kp-status-pill {
+  font-size: 15px;
+  padding: 8px 16px;
+}
+
+.kp-tv .kp-play-hero {
+  width: 96px;
+  height: 96px;
+}
+
+.kp-tv .kp-play-hero svg {
+  width: 38px;
+  height: 38px;
+}
+
+.kp-tv .kp-skip-hero,
+.kp-tv .kp-buffering-ring {
+  width: 68px;
+  height: 68px;
+}
+
+.kp-tv .kp-skip-hero svg {
+  width: 28px;
+  height: 28px;
+}
+
+.kp-tv .kp-transport {
+  gap: 44px;
+}
+
+.kp-tv .kp-time-now,
+.kp-tv .kp-time-left {
+  font-size: 18px;
+  min-width: 76px;
+}
+
+.kp-tv .kp-scrub {
+  height: 40px;
+}
+
+.kp-tv .kp-scrub-rail {
+  height: 6px;
+}
+
+.kp-tv .kp-scrub:focus-visible .kp-scrub-rail {
+  height: 12px;
+}
+
+.kp-tv .kp-scrub-knob {
+  width: 22px;
+  height: 22px;
+}
+
+.kp-tv .kp-scrub-tip {
+  bottom: 44px;
+  padding: 6px 12px;
+  font-size: 17px;
+}
+
+.kp-tv .kp-btn {
+  min-width: 56px;
+  height: 56px;
+  padding: 0 12px;
+  border-radius: 12px;
+}
+
+.kp-tv .kp-btn svg {
+  width: 26px;
+  height: 26px;
+}
+
+.kp-tv .kp-rate {
+  font-size: 17px;
+}
+
+.kp-tv .kp-next {
+  font-size: 17px;
+  padding: 0 20px;
+}
+
+.kp-tv .kp-vol-range {
+  width: 110px;
+}
+
+.kp-tv .kp-menu {
+  min-width: 300px;
+  max-height: 60vh;
+}
+
+.kp-tv .kp-menu-item {
+  padding: 14px 16px;
+}
+
+.kp-tv .kp-menu-label strong {
+  font-size: 17px;
+}
+
+.kp-tv .kp-menu-label small {
+  font-size: 14px;
+}
+
+.kp-tv .kp-seek-badge {
+  font-size: 22px;
+  padding: 12px 22px;
+}
+
+.kp-tv .kp-upnext {
+  right: 64px;
+  bottom: 170px;
+  padding: 20px 20px 20px 26px;
+  max-width: 560px;
+}
+
+.kp-tv .kp-upnext-copy span {
+  font-size: 14px;
+}
+
+.kp-tv .kp-upnext-copy strong {
+  font-size: 22px;
+}
+
+.kp-tv .kp-upnext-btn {
+  height: 54px;
+  padding: 0 24px;
+  font-size: 18px;
+}
+
+.kp-tv .kp-btn:focus-visible,
+.kp-tv .kp-pill-btn:focus-visible,
+.kp-tv .kp-icon-btn:focus-visible,
+.kp-tv .kp-upnext-btn:focus-visible,
+.kp-tv .kp-menu-item:focus-visible {
+  outline-width: 4px;
+  outline-offset: 3px;
+}
+
+@media (max-width: 768px) {
+  .kp-top {
+    padding: 8px 10px;
+  }
+
+  .kp-bottom {
+    padding: 4px 10px 6px;
+  }
+
+  .kp-timeline {
+    gap: 8px;
+  }
+
+  .kp-time-now,
+  .kp-time-left {
+    min-width: 36px;
+    font-size: 11px;
+  }
+
+  .kp-pill-label {
+    display: none;
+  }
+
+  .kp-next span {
+    display: none;
+  }
+
+  .kp-next {
+    padding: 0 8px;
+    background: transparent;
+  }
+
+  .kp-upnext {
+    left: 10px;
+    right: 10px;
+    bottom: 64px;
+    max-width: none;
+    padding: 10px 10px 10px 14px;
+  }
+
+  .kp-upnext-copy strong {
+    font-size: 13px;
+  }
+}
+
+/* ==========================================================================
+   App-wide TV (10-foot) mode — html.tv
+   ========================================================================== */
+html.tv {
+  --max-width: 1640px;
+  --topbar-h: 76px;
+  --text-xs: 13px;
+  --text-sm: 15px;
+  --text-base: 17px;
+  --text-md: 19px;
+  --text-lg: 22px;
+  font-size: 17px;
+}
+
+html.tv body {
+  font-size: var(--text-base);
+}
+
+html.tv .kino-brand {
+  font-size: 20px;
+}
+
+html.tv .kino-brand-mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+
+html.tv .kino-nav a {
+  padding: 10px 22px;
+  font-size: 17px;
+}
+
+html.tv .kino-search {
+  height: 44px;
+}
+
+html.tv .kino-search-kbd {
+  display: none;
+}
+
+html.tv .ds-btn {
+  height: 50px;
+  padding: 0 24px;
+  font-size: 17px;
+}
+
+html.tv .ds-btn-icon {
+  width: 50px;
+  padding: 0;
+}
+
+html.tv .hero-actions .ds-btn {
+  height: 58px;
+  padding: 0 30px;
+  font-size: 19px;
+}
+
+html.tv .row-title h2 {
+  font-size: 26px;
+}
+
+html.tv .row-see-all {
+  font-size: 16px;
+}
+
+html.tv .row-track {
+  padding-top: 18px;
+  padding-bottom: 14px;
+}
+
+html.tv .row-arrow {
+  display: none;
+}
+
+html.tv .poster-info h2 {
+  font-size: 17px;
+}
+
+html.tv .poster-meta {
+  font-size: 14px;
+}
+
+html.tv .cw-info strong {
+  font-size: 17px;
+}
+
+/* Strong, unmistakable focus from across the room */
+html.tv :focus-visible {
+  outline: 4px solid var(--accent);
+  outline-offset: 4px;
+}
+
+html.tv a,
+html.tv button,
+html.tv [tabindex] {
+  scroll-margin: 140px 80px;
+}
+
+.poster-card:focus-visible .poster-frame {
+  transform: translateY(-4px);
+  border-color: var(--accent);
+}
+
+html.tv .poster-card:focus-visible {
+  outline: none;
+}
+
+html.tv .poster-card:focus-visible .poster-frame {
+  transform: scale(1.07);
+  outline: none;
+  border-color: transparent;
+  box-shadow:
+    0 0 0 4px var(--accent),
+    0 24px 48px rgba(0, 0, 0, 0.65);
+}
+
+html.tv .poster-card .poster-frame {
+  transition:
+    transform 180ms var(--ease),
+    box-shadow 180ms var(--ease);
+}
+
+html.tv .poster-card:focus-visible .poster-info h2 {
+  color: var(--accent);
+}
+
+html.tv .cw-thumb:focus-visible {
+  outline: none;
+  transform: scale(1.05);
+  box-shadow: 0 0 0 4px var(--accent);
+}
+
+html.tv .kino-nav a:focus-visible {
+  outline-offset: 2px;
+  border-radius: var(--r-full);
+}
+
+html.tv .hero-dots button {
+  width: 12px;
+  height: 12px;
+}
+
+html.tv .hero-dots button.is-active {
+  width: 36px;
+}
+
+/* Focus scrolling must never scroll the inside of clipped hero blocks
+   (overflow: hidden makes them programmatic scroll containers). */
+.hero,
+.detail-hero {
+  overflow: clip;
+}

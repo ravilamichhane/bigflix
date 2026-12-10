@@ -266,6 +266,7 @@ export function BrowsePage({ mode = "discover", search, navigate }: BrowsePagePr
                   </button>
                   <div className="cw-info">
                     <a
+                      tabIndex={-1}
                       href={
                         item.mediaType === "episode"
                           ? `/series/${item.tmdbId}`

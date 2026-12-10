@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { client, errMessage, formatBytes, setToken } from "../api";
 import type { GetSettingsResponse, IndexerSetting } from "../gen/bigflix/v1/bigflix_pb";
 import type { NavigateFn } from "../types";
+import { DisplaySettingsCard } from "./DisplaySettingsCard";
 import { Badge, Button, EmptyState } from "./ui";
 
 interface SettingsPageProps {
@@ -618,6 +619,8 @@ export function SettingsPage({ navigate, onLock }: SettingsPageProps) {
             {subsMsg && <div className="ds-alert ds-alert-ok">{subsMsg}</div>}
           </form>
         </article>
+
+        <DisplaySettingsCard />
 
         {/* Access Lock */}
         <article className="ds-card settings-card">
