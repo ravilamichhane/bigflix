@@ -4,6 +4,7 @@ import type { BrowseCatalogResponse, WatchProgressItem } from "../gen/bigflix/v1
 import type { NavigateFn } from "../types";
 import { CloseIcon, PlayIcon, SearchIcon } from "./Icons";
 import { CatalogCard } from "./MovieCard";
+import { CatalogRow } from "./CatalogRow";
 import { DiscoverHero } from "./DiscoverHero";
 import { Badge, Button, EmptyState, ProgressBar } from "./ui";
 
@@ -198,15 +199,27 @@ export function BrowsePage({ mode = "discover", search, navigate }: BrowsePagePr
         ? "Search any TV series or IMDb ID…"
         : "Search movies, TV series, or IMDb ID…";
 
-  const showHero = mode === "discover" && !query && page === 1 && !displayError && !!data?.items.length;
+  const rowsMode = mode === "discover" && !query && !params.get("feed") && page === 1;
+  const showRows = rowsMode && !displayError;
+  const showHero = showRows && !!data?.items.length;
   const activeTab = feedTabs.find((t) => t.id === feed);
   const gridHeading = query
     ? `Results for “${query}”`
     : data?.heading || activeTab?.label || "Browse";
 
   return (
-    <div className={`browse-page ${showHero ? "has-hero" : ""}`}>
+    <div className={`browse-page ${showRows ? "has-hero" : ""}`}>
       {showHero && data && <DiscoverHero items={data.items} navigate={navigate} />}
+      {showRows && !data && loading && (
+        <section className="hero hero-skeleton" aria-busy="true" aria-label="Loading featured titles">
+          <div className="hero-content">
+            <div className="skeleton-bar sm" />
+            <div className="skeleton-bar xl" />
+            <div className="skeleton-bar" />
+            <div className="skeleton-bar md" />
+          </div>
+        </section>
+      )}
 
       {mode === "discover" && !query && continueItems.length > 0 && (
         <section className="cw-section" aria-label="Continue watching">
@@ -278,7 +291,58 @@ export function BrowsePage({ mode = "discover", search, navigate }: BrowsePagePr
         </section>
       )}
 
-      <section className="browse-head">
+      {showRows ? (
+        <div className="rows">
+          <CatalogRow
+            title={data?.heading || "Trending today"}
+            items={data?.items}
+            seeAllHref="/?feed=trending"
+            showTypeBadge
+            navigate={navigate}
+          />
+          <CatalogRow
+            title="Popular movies"
+            request={{ mediaType: "movie", feed: "popular" }}
+            seeAllHref="/movies"
+            navigate={navigate}
+          />
+          <CatalogRow
+            title="Popular on TV"
+            request={{ mediaType: "tv", feed: "popular" }}
+            seeAllHref="/series"
+            navigate={navigate}
+          />
+          <CatalogRow
+            title="Trending this week"
+            request={{ mediaType: "all", feed: "week" }}
+            seeAllHref="/?feed=week"
+            showTypeBadge
+            navigate={navigate}
+          />
+          <CatalogRow
+            title="New releases & on the air"
+            request={{ mediaType: "all", feed: "new" }}
+            seeAllHref="/?feed=new"
+            showTypeBadge
+            navigate={navigate}
+          />
+          <CatalogRow
+            title="Top rated movies"
+            request={{ mediaType: "movie", feed: "top_rated" }}
+            seeAllHref="/movies?feed=top_rated"
+            navigate={navigate}
+          />
+          <CatalogRow
+            title="Top rated series"
+            request={{ mediaType: "tv", feed: "top_rated" }}
+            seeAllHref="/series?feed=top_rated"
+            navigate={navigate}
+          />
+        </div>
+      ) : (
+        <>
+      <section className="browse-head" hidden={mode === "discover" && !!query}>
+        {mode !== "discover" && (
         <div className="browse-controls">
           <form className="search-box" onSubmit={handleSearch}>
             <SearchIcon size={16} className="search-box-icon" />
@@ -304,7 +368,7 @@ export function BrowsePage({ mode = "discover", search, navigate }: BrowsePagePr
             )}
           </form>
 
-          {mode !== "discover" && !query && feed !== "yts_fallback" && (
+          {!query && feed !== "yts_fallback" && (
             <div className="filter-group">
               <select
                 className="ds-select"
@@ -337,12 +401,16 @@ export function BrowsePage({ mode = "discover", search, navigate }: BrowsePagePr
             </div>
           )}
         </div>
+        )}
 
         <div className="browse-subbar">
           <div className="feed-scroll">
             <div className="ds-seg">
               {feedTabs.map((t) => {
-                const href = buildUrl({ feed: t.id === defaultFeed ? "" : t.id, q: "", genre: "", sort: "", page: "" });
+                const href =
+                  mode === "discover"
+                    ? `/?feed=${t.id}`
+                    : buildUrl({ feed: t.id === defaultFeed ? "" : t.id, q: "", genre: "", sort: "", page: "" });
                 const isActive = !query && feed === t.id;
                 return (
                   <a
@@ -409,7 +477,11 @@ export function BrowsePage({ mode = "discover", search, navigate }: BrowsePagePr
           {!!data?.items.length && (
             <div className="section-bar grid-heading">
               <h2>{gridHeading}</h2>
-              {data.subtitle && <span className="muted">{data.subtitle}</span>}
+              {query && data.count > 0 ? (
+                <span className="muted">{data.count.toLocaleString()} titles</span>
+              ) : (
+                data.subtitle && <span className="muted">{data.subtitle}</span>
+              )}
             </div>
           )}
 
@@ -456,15 +528,8 @@ export function BrowsePage({ mode = "discover", search, navigate }: BrowsePagePr
             </div>
           )}
 
-          {feed !== "yts_fallback" && (
-            <p className="attribution">
-              Catalog metadata provided by{" "}
-              <a href="https://www.themoviedb.org/" target="_blank" rel="noreferrer">
-                TMDB
-              </a>
-              .
-            </p>
-          )}
+        </>
+      )}
         </>
       )}
     </div>

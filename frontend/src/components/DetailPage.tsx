@@ -3,6 +3,7 @@ import { client, errMessage, formatTime } from "../api";
 import type { GetMovieDetailResponse, GetMovieResponse } from "../gen/bigflix/v1/bigflix_pb";
 import type { NavigateFn } from "../types";
 import { ArrowLeftIcon, DownloadIcon, PlayIcon, SlidersIcon } from "./Icons";
+import { CatalogRow, pickRowGenre } from "./CatalogRow";
 import { SourcesDrawer } from "./SourcesDrawer";
 import { Badge, Button, DetailSkeleton, EmptyState, ProgressBar } from "./ui";
 
@@ -117,7 +118,7 @@ export function DetailPage({ id, ytsFallback = false, navigate }: DetailPageProp
       : 0;
 
   return (
-    <div>
+    <div className="detail-page">
       <a
         href="/movies"
         className="ds-back"
@@ -264,6 +265,15 @@ export function DetailPage({ id, ytsFallback = false, navigate }: DetailPageProp
               <div className="ds-alert ds-alert-warn">
                 Cached metadata · updated {formatTime(tmdbData?.updatedAt || ytsData?.updatedAt || "")}
               </div>
+            )}
+
+            {!ytsFallback && movie && (
+              <CatalogRow
+                title="More like this"
+                request={{ mediaType: "movie", feed: "popular", genre: pickRowGenre(genres, "movie") }}
+                excludeTmdbId={id}
+                navigate={navigate}
+              />
             )}
           </>
         )

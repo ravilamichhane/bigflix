@@ -14,6 +14,7 @@ import {
   SlidersIcon,
 } from "./Icons";
 import { SourcesDrawer } from "./SourcesDrawer";
+import { CatalogRow, pickRowGenre } from "./CatalogRow";
 import { Badge, Button, DetailSkeleton, EmptyState, ProgressBar } from "./ui";
 
 interface SeriesDetailPageProps {
@@ -115,7 +116,7 @@ export function SeriesDetailPage({ tmdbId, navigate }: SeriesDetailPageProps) {
   const nextUp = seriesRes?.nextUp;
 
   return (
-    <div>
+    <div className="detail-page">
       <a
         href="/series"
         className="ds-back"
@@ -382,6 +383,13 @@ export function SeriesDetailPage({ tmdbId, navigate }: SeriesDetailPageProps) {
                 Cached metadata · updated {formatTime(seriesRes.updatedAt)}
               </div>
             )}
+
+            <CatalogRow
+              title="More like this"
+              request={{ mediaType: "tv", feed: "popular", genre: pickRowGenre(series.genres, "tv") }}
+              excludeTmdbId={tmdbId}
+              navigate={navigate}
+            />
           </>
         )
       )}
