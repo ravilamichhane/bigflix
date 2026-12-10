@@ -1,1 +1,0 @@
-import{r,j as o}from"./vendor-react-C-l0OHzq.js";import{t as n,n as s,N as m}from"./index-5Htem-Zd.js";import"./vendor-router-BK5MjuJf.js";import"./vendor-rpc-9N37Anh6.js";function c(){const{tmdbId:e}=n.useParams(),t=Number(e);return r.useEffect(()=>{Number.isInteger(t)&&t>0&&s(`/movie/${t}`)},[t]),!Number.isInteger(t)||t<=0?o.jsx(m,{}):null}export{c as component};
