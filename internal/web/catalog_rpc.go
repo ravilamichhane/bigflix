@@ -429,6 +429,10 @@ func (a *App) loadMediaMeta(ctx context.Context, mediaType string, tmdbID, seaso
 	}, nil
 }
 
+// aiFallbackCacheTTL bounds how long a deterministic-fallback result is reused
+// while the AI classifier is enabled.
+const aiFallbackCacheTTL = 5 * time.Minute
+
 func (a *App) resolveInternal(ctx context.Context, meta mediaMeta, forceRefresh bool) (resolvedPayload, error) {
 	prefs := database.DefaultPlaybackPrefs()
 	aiEnabled := false
@@ -443,8 +447,14 @@ func (a *App) resolveInternal(ctx context.Context, meta mediaMeta, forceRefresh 
 	if !forceRefresh && a.store != nil {
 		if b, at, err := a.store.Get(ctx, cacheKey); err == nil && time.Since(at) < 6*time.Hour {
 			var cached resolvedPayload
+			// When AI is enabled but this result came from the deterministic
+			// fallback (llama-server still loading, busy or down), only reuse it
+			// briefly so the AI gets another chance instead of being skipped for 6h.
 			if json.Unmarshal(b, &cached) == nil && len(cached.Candidates) > 0 {
-				return cached, nil
+				fallbackExpired := aiEnabled && cached.RankedBy != "ai" && time.Since(at) > aiFallbackCacheTTL
+				if !fallbackExpired {
+					return cached, nil
+				}
 			}
 		}
 	}

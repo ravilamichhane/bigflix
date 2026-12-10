@@ -294,8 +294,8 @@ Reject ONLY clear wrong titles (e.g. target only in release group), samples/extr
 
 	raw, err := c.callJSONSchema(ctx, cfg, systemPrompt, sb.String(), "torrent_ranking", schema, 320)
 	if err != nil {
-		slog.Warn("AI ranking failed; falling back to deterministic", "error", err)
-		return candidates, "deterministic", ""
+		slog.Warn("AI ranking failed; falling back to deterministic", "error", err, "api_url", cfg.APIURL, "model", cfg.Model)
+		return candidates, "deterministic", "AI classifier unavailable — used fast deterministic ranking."
 	}
 
 	var parsed struct {
@@ -308,7 +308,8 @@ Reject ONLY clear wrong titles (e.g. target only in release group), samples/extr
 		Note          string `json:"note"`
 	}
 	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return candidates, "deterministic", ""
+		slog.Warn("AI ranking returned unparseable JSON; falling back to deterministic", "error", err)
+		return candidates, "deterministic", "AI classifier returned an invalid answer — used fast deterministic ranking."
 	}
 
 	packSet := map[int]bool{}
@@ -542,4 +543,35 @@ func (c *Classifier) TestConnection(ctx context.Context, apiURL, model, apiKey s
 		return latency, "", err
 	}
 	return latency, fmt.Sprintf("Connected to %s (%dms, JSON schema verified: %s)", model, latency, string(raw)), nil
+}
+
+// LogStartupStatus logs the effective AI configuration and probes the server in
+// the background so VPS operators can see in `docker logs` whether the AI is
+// actually reachable. llama-server downloads its model on first boot, so the
+// probe retries for a while before giving up.
+func (c *Classifier) LogStartupStatus(ctx context.Context) {
+	cfg := c.loadConfig(ctx)
+	if !cfg.Enabled || strings.TrimSpace(cfg.APIURL) == "" {
+		slog.Info("AI classifier disabled; using deterministic ranker only", "api_url", cfg.APIURL, "enabled", cfg.Enabled)
+		return
+	}
+	slog.Info("AI classifier configured", "api_url", cfg.APIURL, "model", cfg.Model, "timeout_sec", cfg.TimeoutSec)
+	const attempts = 20
+	for i := 1; i <= attempts; i++ {
+		_, msg, err := c.TestConnection(ctx, cfg.APIURL, cfg.Model, cfg.APIKey)
+		if err == nil {
+			slog.Info("AI classifier reachable", "detail", msg)
+			return
+		}
+		if i == 1 || i == attempts {
+			slog.Warn("AI classifier not reachable yet (llama-server may still be downloading the model)",
+				"api_url", cfg.APIURL, "attempt", i, "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(30 * time.Second):
+		}
+	}
+	slog.Warn("AI classifier still unreachable; check that llama-server is running on the same Docker network and that Settings → AI points at it", "api_url", cfg.APIURL)
 }

@@ -218,6 +218,18 @@ func (s *Store) LoadAIConfig(ctx context.Context) AIConfig {
 	if ok, err := s.GetConfig(ctx, "ai", &cfg); err != nil || !ok {
 		return DefaultAIConfig()
 	}
+	// A blank URL saved from the Settings page (e.g. carried over in an SQLite
+	// file from an older single-container deploy without llama-server) must not
+	// silently disable the AI_API_URL provided by docker-compose/Dokploy.
+	if strings.TrimSpace(cfg.APIURL) == "" {
+		if def := DefaultAIConfig(); def.APIURL != "" {
+			cfg.APIURL = def.APIURL
+			cfg.Enabled = true
+			if strings.TrimSpace(cfg.APIKey) == "" {
+				cfg.APIKey = def.APIKey
+			}
+		}
+	}
 	if cfg.TimeoutSec < 2 || cfg.TimeoutSec > 60 {
 		cfg.TimeoutSec = 30
 	}

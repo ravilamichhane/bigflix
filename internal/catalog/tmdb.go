@@ -319,11 +319,11 @@ func (s *Service) Browse(ctx context.Context, mediaType, feed, query, genre, sor
 			heading := "Movies"
 			subtitle := "Browse and stream any movie with one click."
 			if feed == "new" {
-				v.Set("primary_release_date.gte", time.Now().UTC().AddDate(0, 0, -45).Format("2006-01-02"))
-				v.Set("primary_release_date.lte", time.Now().UTC().Format("2006-01-02"))
-				v.Set("sort_by", "popularity.desc")
-				heading = "New movies"
-				subtitle = "Recently released movies on TMDB."
+				for k, val := range newReleaseFilters() {
+					v[k] = val
+				}
+				heading = "New releases"
+				subtitle = "Movies that recently came out digitally (streaming, rental, Blu-ray)."
 			} else if feed == "top_rated" || sortBy == "rating" {
 				v.Set("sort_by", "vote_average.desc")
 				v.Set("vote_count.gte", "300")
@@ -390,14 +390,27 @@ func (s *Service) Browse(ctx context.Context, mediaType, feed, query, genre, sor
 	}
 }
 
-func (s *Service) browseMixedNew(ctx context.Context, page int) (CatalogFeed, error) {
-	mv := url.Values{
-		"page":                     {strconv.Itoa(page)},
-		"primary_release_date.gte": {time.Now().UTC().AddDate(0, 0, -45).Format("2006-01-02")},
-		"primary_release_date.lte": {time.Now().UTC().Format("2006-01-02")},
-		"sort_by":                  {"popularity.desc"},
-		"include_adult":            {"false"},
+// newReleaseWindowDays is how far back the "New releases" feeds look.
+const newReleaseWindowDays = 90
+
+// newReleaseFilters selects movies whose digital (4) or physical (5) release
+// happened recently. Filtering on primary_release_date (the theatrical
+// premiere) mostly surfaced movies still only in cinemas, which have no
+// watchable torrents yet, while hiding films that just landed on streaming.
+func newReleaseFilters() url.Values {
+	now := time.Now().UTC()
+	return url.Values{
+		"release_date.gte":  {now.AddDate(0, 0, -newReleaseWindowDays).Format("2006-01-02")},
+		"release_date.lte":  {now.Format("2006-01-02")},
+		"with_release_type": {"4|5"},
+		"sort_by":           {"popularity.desc"},
 	}
+}
+
+func (s *Service) browseMixedNew(ctx context.Context, page int) (CatalogFeed, error) {
+	mv := newReleaseFilters()
+	mv.Set("page", strconv.Itoa(page))
+	mv.Set("include_adult", "false")
 	movies, mErr := s.fetchTMDBList(ctx, "discover/movie", mv, time.Hour, "movie", page, "", "")
 	tv, tErr := s.fetchTMDBList(ctx, "tv/on_the_air", url.Values{"page": {strconv.Itoa(page)}}, time.Hour, "tv", page, "", "")
 	if mErr != nil && tErr != nil {

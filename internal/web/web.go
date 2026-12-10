@@ -65,6 +65,7 @@ func NewWithRestart(service *catalog.Service, engine *downloads.Manager, restart
 	}
 	agg := sources.NewAggregator(store)
 	cl := ai.NewClassifier(store)
+	go cl.LogStartupStatus(context.Background())
 	if engine != nil {
 		engine.SetFilePicker(func(ctx context.Context, seriesTitle string, season, episode int, episodeTitle string, files []downloads.VideoFile) (downloads.EpisodePick, error) {
 			entries := make([]ai.FileEntry, 0, len(files))

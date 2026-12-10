@@ -186,11 +186,11 @@ func (a *App) SaveAppSettings(ctx context.Context, req *connect.Request[bigflixv
 		}
 		timeout := int(req.Msg.Ai.TimeoutSec)
 		if timeout < 2 || timeout > 60 {
-			timeout = 12
+			timeout = database.DefaultAIConfig().TimeoutSec
 		}
 		model := strings.TrimSpace(req.Msg.Ai.Model)
 		if model == "" {
-			model = "Qwen2.5-1.5B-Instruct"
+			model = database.DefaultAIConfig().Model
 		}
 		nextAI := database.AIConfig{
 			Enabled:    req.Msg.Ai.Enabled && cleanURL != "",
