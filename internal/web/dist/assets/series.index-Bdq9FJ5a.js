@@ -1,0 +1,1 @@
+import{j as e}from"./vendor-react-C-l0OHzq.js";import{a as r}from"./vendor-router-Cm460Fkd.js";import{B as s}from"./BrowsePage-CffT-KmU.js";import{n as a}from"./index-CGC9745D.js";import"./vendor-rpc-9N37Anh6.js";function u(){const o=r({select:t=>t.location.searchStr});return e.jsx(s,{mode:"tv",search:o,navigate:a})}export{u as component};

@@ -1,0 +1,1 @@
+import{j as e}from"./vendor-react-C-l0OHzq.js";import{a as r}from"./vendor-router-Cm460Fkd.js";import{B as a}from"./BrowsePage-CffT-KmU.js";import{n as s}from"./index-CGC9745D.js";import"./vendor-rpc-9N37Anh6.js";function u(){const o=r({select:t=>t.location.searchStr});return e.jsx(a,{mode:"movie",search:o,navigate:s})}export{u as component};
