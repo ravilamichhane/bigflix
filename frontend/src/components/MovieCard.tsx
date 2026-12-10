@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { CatalogItem, Movie } from "../gen/bigflix/v1/bigflix_pb";
 import type { NavigateFn } from "../types";
+import { PlayIcon } from "./Icons";
 
 interface CatalogCardProps {
   item: CatalogItem;
@@ -36,6 +37,11 @@ export function CatalogCard({ item, showTypeBadge = false, navigate }: CatalogCa
             onError={() => setBroken(true)}
           />
         )}
+        <span className="poster-hover" aria-hidden="true">
+          <span className="poster-hover-btn">
+            <PlayIcon size={18} />
+          </span>
+        </span>
         <div className="poster-fallback" aria-hidden="true">
           <strong>{item.title}</strong>
         </div>
@@ -85,6 +91,11 @@ export function MovieCard({ movie, navigate }: MovieCardProps) {
             onError={() => setBroken(true)}
           />
         )}
+        <span className="poster-hover" aria-hidden="true">
+          <span className="poster-hover-btn">
+            <PlayIcon size={18} />
+          </span>
+        </span>
         <div className="poster-fallback" aria-hidden="true">
           <strong>{movie.title}</strong>
         </div>

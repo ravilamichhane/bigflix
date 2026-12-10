@@ -4,7 +4,7 @@ import type { GetMovieDetailResponse, GetMovieResponse } from "../gen/bigflix/v1
 import type { NavigateFn } from "../types";
 import { ArrowLeftIcon, DownloadIcon, PlayIcon, SlidersIcon } from "./Icons";
 import { SourcesDrawer } from "./SourcesDrawer";
-import { Badge, Button, EmptyState, ProgressBar } from "./ui";
+import { Badge, Button, DetailSkeleton, EmptyState, ProgressBar } from "./ui";
 
 interface DetailPageProps {
   id: number;
@@ -130,7 +130,7 @@ export function DetailPage({ id, ytsFallback = false, navigate }: DetailPageProp
       </a>
 
       {loading ? (
-        <EmptyState title="Loading movie…" />
+        <DetailSkeleton label="Loading movie…" />
       ) : error && !title ? (
         <EmptyState
           title="Movie unavailable"
@@ -141,7 +141,7 @@ export function DetailPage({ id, ytsFallback = false, navigate }: DetailPageProp
         title && (
           <>
             <section className="detail-hero">
-              {backdrop && !posterBroken && (
+              {backdrop && (
                 <div
                   className="detail-backdrop"
                   style={{ backgroundImage: `url(${backdrop})` }}

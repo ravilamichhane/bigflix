@@ -4,6 +4,7 @@ import type { BrowseCatalogResponse, WatchProgressItem } from "../gen/bigflix/v1
 import type { NavigateFn } from "../types";
 import { CloseIcon, PlayIcon, SearchIcon } from "./Icons";
 import { CatalogCard } from "./MovieCard";
+import { DiscoverHero } from "./DiscoverHero";
 import { Badge, Button, EmptyState, ProgressBar } from "./ui";
 
 const MOVIE_GENRES = [
@@ -197,8 +198,16 @@ export function BrowsePage({ mode = "discover", search, navigate }: BrowsePagePr
         ? "Search any TV series or IMDb ID…"
         : "Search movies, TV series, or IMDb ID…";
 
+  const showHero = mode === "discover" && !query && page === 1 && !displayError && !!data?.items.length;
+  const activeTab = feedTabs.find((t) => t.id === feed);
+  const gridHeading = query
+    ? `Results for “${query}”`
+    : data?.heading || activeTab?.label || "Browse";
+
   return (
-    <div>
+    <div className={`browse-page ${showHero ? "has-hero" : ""}`}>
+      {showHero && data && <DiscoverHero items={data.items} navigate={navigate} />}
+
       {mode === "discover" && !query && continueItems.length > 0 && (
         <section className="cw-section" aria-label="Continue watching">
           <div className="section-bar">
@@ -352,7 +361,9 @@ export function BrowsePage({ mode = "discover", search, navigate }: BrowsePagePr
             </div>
           </div>
 
-          {!!data?.count && <Badge className="mono">{data.count.toLocaleString()}</Badge>}
+          {!!data?.count && (
+            <Badge className="mono">{data.count.toLocaleString()} titles</Badge>
+          )}
         </div>
       </section>
 
@@ -394,6 +405,13 @@ export function BrowsePage({ mode = "discover", search, navigate }: BrowsePagePr
             </div>
           )}
           {data?.notice && <div className="ds-alert">{data.notice}</div>}
+
+          {!!data?.items.length && (
+            <div className="section-bar grid-heading">
+              <h2>{gridHeading}</h2>
+              {data.subtitle && <span className="muted">{data.subtitle}</span>}
+            </div>
+          )}
 
           <div className="poster-grid">
             {data?.items.length ? (

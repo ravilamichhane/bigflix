@@ -75,3 +75,20 @@ export function EmptyState({ title, description, actions }: EmptyStateProps) {
     </div>
   );
 }
+
+export function DetailSkeleton({ label }: { label: string }) {
+  return (
+    <section className="detail-hero detail-hero-skeleton" aria-busy="true" aria-label={label}>
+      <div className="detail-hero-grid">
+        <div className="detail-poster skeleton-frame" />
+        <div className="detail-copy">
+          <div className="skeleton-bar xl" />
+          <div className="skeleton-bar sm" />
+          <div className="skeleton-bar" />
+          <div className="skeleton-bar" />
+          <div className="skeleton-bar md" />
+        </div>
+      </div>
+    </section>
+  );
+}

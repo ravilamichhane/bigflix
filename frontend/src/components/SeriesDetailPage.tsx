@@ -14,7 +14,7 @@ import {
   SlidersIcon,
 } from "./Icons";
 import { SourcesDrawer } from "./SourcesDrawer";
-import { Badge, Button, EmptyState, ProgressBar } from "./ui";
+import { Badge, Button, DetailSkeleton, EmptyState, ProgressBar } from "./ui";
 
 interface SeriesDetailPageProps {
   tmdbId: number;
@@ -128,7 +128,7 @@ export function SeriesDetailPage({ tmdbId, navigate }: SeriesDetailPageProps) {
       </a>
 
       {loadingSeries ? (
-        <EmptyState title="Loading TV series…" />
+        <DetailSkeleton label="Loading TV series…" />
       ) : error && !series ? (
         <EmptyState
           title="Series unavailable"
@@ -139,7 +139,7 @@ export function SeriesDetailPage({ tmdbId, navigate }: SeriesDetailPageProps) {
         series && (
           <>
             <section className="detail-hero">
-              {(series.backdrop || series.poster) && !posterBroken && (
+              {(series.backdrop || series.poster) && (
                 <div
                   className="detail-backdrop"
                   style={{ backgroundImage: `url(${series.backdrop || series.poster})` }}
