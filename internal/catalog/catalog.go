@@ -352,9 +352,10 @@ func (s *Service) Discover(ctx context.Context, feed string, page int) (Feed, er
 		endpoint = "trending/movie/week"
 	case "new":
 		endpoint = "discover/movie"
-		v.Set("primary_release_date.gte", time.Now().UTC().AddDate(0, 0, -30).Format("2006-01-02"))
-		v.Set("primary_release_date.lte", time.Now().UTC().Format("2006-01-02"))
-		v.Set("sort_by", "popularity.desc")
+		// Same digital/physical release window as the Browse "New releases" feed.
+		for k, val := range newReleaseFilters() {
+			v[k] = val
+		}
 		v.Set("include_adult", "false")
 	}
 	b, at, stale, err := s.fetch(ctx, s.tmdb+endpoint+"?"+v.Encode(), time.Hour, true, validJSON)

@@ -167,7 +167,7 @@ func (a *App) ListMovies(ctx context.Context, req *connect.Request[bigflixv1.Lis
 		}[tab]
 		subtitle = "Worldwide movie discovery, powered by TMDB."
 		if tab == "new" {
-			subtitle = "Movies with a primary release date in the last 30 days. Availability varies by country."
+			subtitle = "Movies released digitally or on Blu-ray in the last 90 days. Availability varies by country."
 		}
 		feed, err = a.service.Discover(ctx, tab, page)
 	default:

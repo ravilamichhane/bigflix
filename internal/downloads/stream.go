@@ -2,6 +2,7 @@ package downloads
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -63,7 +64,7 @@ func (m *Manager) Stream(w http.ResponseWriter, r *http.Request, hash string) {
 	reader, file, release, err := m.ReaderForFile(ctx, hash, fileIndex)
 	if err != nil {
 		status := http.StatusConflict
-		if err == ErrNotFound {
+		if errors.Is(err, ErrNotFound) {
 			status = 404
 		}
 		http.Error(w, err.Error(), status)

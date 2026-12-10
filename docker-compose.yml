@@ -20,11 +20,14 @@ services:
     restart: unless-stopped
     ports:
       - "${PORT:-3000}:3000"
-      - "${TORRENT_LISTEN_PORT:-51413}:51413/tcp"
-      - "${TORRENT_LISTEN_PORT:-51413}:51413/udp"
+      # Host and container ports must match: the torrent client advertises its
+      # own listen port to peers, so a remapped port would never receive peers.
+      - "${TORRENT_LISTEN_PORT:-51413}:${TORRENT_LISTEN_PORT:-51413}/tcp"
+      - "${TORRENT_LISTEN_PORT:-51413}:${TORRENT_LISTEN_PORT:-51413}/udp"
     environment:
       PORT: "3000"
       BIND_ADDR: "0.0.0.0"
+      TORRENT_LISTEN_PORT: "${TORRENT_LISTEN_PORT:-51413}"
       AUTH_TOKEN: "${AUTH_TOKEN:-bigflix}"
       TMDB_READ_TOKEN: "${TMDB_READ_TOKEN:-}"
       DATA_DIR: "/data"

@@ -5,6 +5,7 @@ media
 cmd/bigflix/data
 cmd/bigflix/media
 .env
+.env.*
 .DS_Store
 frontend/node_modules
 frontend/*.tsbuildinfo

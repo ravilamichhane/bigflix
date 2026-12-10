@@ -27,12 +27,14 @@ func Open(filename string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(filename), 0700); err != nil {
 		return nil, err
 	}
-	db, err := sql.Open("sqlite", filename)
+	// Pragmas in the DSN apply to every connection the pool opens, including
+	// one reopened after an error, not just the first.
+	db, err := sql.Open("sqlite", "file:"+filename+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)")
 	if err != nil {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if _, err = db.Exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
+	if _, err = db.Exec(`
  CREATE TABLE IF NOT EXISTS schema_version(version INTEGER PRIMARY KEY);
  INSERT OR IGNORE INTO schema_version VALUES(1);
  CREATE TABLE IF NOT EXISTS snapshots(cache_key TEXT PRIMARY KEY, payload BLOB NOT NULL, fetched_at INTEGER NOT NULL);
@@ -250,6 +252,16 @@ func (s *Store) Put(ctx context.Context, key string, b []byte, t time.Time) erro
 func (s *Store) DeleteSnapshotPrefix(ctx context.Context, prefix string) error {
 	_, err := s.db.ExecContext(ctx, "DELETE FROM snapshots WHERE cache_key LIKE ?", prefix+"%")
 	return err
+}
+
+// PruneSnapshots removes cached provider responses older than maxAge. The
+// snapshots table otherwise grows with every search, title and source lookup.
+func (s *Store) PruneSnapshots(ctx context.Context, maxAge time.Duration) (int64, error) {
+	res, err := s.db.ExecContext(ctx, "DELETE FROM snapshots WHERE fetched_at < ?", time.Now().Add(-maxAge).Unix())
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }
 
 func (s *Store) Movie(ctx context.Context, id int, imdb, title string, b []byte) error {

@@ -12,6 +12,7 @@ import (
 	"embed"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -23,6 +24,14 @@ import (
 
 	"connectrpc.com/connect"
 )
+
+// insecureDefaultToken is used when AUTH_TOKEN is unset. It is public, so a
+// warning is logged at startup until the token is changed.
+const insecureDefaultToken = "bigflix"
+
+// failedAuthDelay slows down token guessing. Requests that carry no token at
+// all (a fresh browser before login) are not delayed.
+const failedAuthDelay = 400 * time.Millisecond
 
 //go:embed all:dist
 var assets embed.FS
@@ -55,13 +64,16 @@ func NewWithRestart(service *catalog.Service, engine *downloads.Manager, restart
 	}
 	defaultToken := strings.TrimSpace(os.Getenv("AUTH_TOKEN"))
 	if defaultToken == "" {
-		defaultToken = "bigflix"
+		defaultToken = insecureDefaultToken
 	}
 	token := defaultToken
 	if store != nil {
 		if saved, err := store.AuthToken(context.Background(), defaultToken); err == nil && saved != "" {
 			token = saved
 		}
+	}
+	if token == insecureDefaultToken {
+		slog.Warn("SECURITY: the access token is still the default \"bigflix\". Anyone who can reach this server can use it. Set AUTH_TOKEN or change it in Settings -> Access lock.")
 	}
 	agg := sources.NewAggregator(store)
 	cl := ai.NewClassifier(store)
@@ -218,7 +230,11 @@ func (a *App) validToken(candidate string) bool {
 		return false
 	}
 	expected := a.getToken()
-	return expected != "" && subtle.ConstantTimeCompare([]byte(candidate), []byte(expected)) == 1
+	if expected != "" && subtle.ConstantTimeCompare([]byte(candidate), []byte(expected)) == 1 {
+		return true
+	}
+	time.Sleep(failedAuthDelay)
+	return false
 }
 
 func extractHeaderToken(h http.Header) string {

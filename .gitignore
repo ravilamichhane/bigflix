@@ -2,5 +2,7 @@
 /media/
 /bin/
 .env
+.env.*
+!.env.example
 .DS_Store
 frontend/node_modules/

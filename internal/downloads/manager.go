@@ -284,6 +284,13 @@ func Open(db *database.Store, opts Options) (*Manager, error) {
 			cfg.NoDefaultPortForwarding = true
 		}
 	}
+	if !cfg.DisableIPv6 && !ipv6Available() {
+		// Docker bridges and many VPS images have IPv6 turned off in the kernel.
+		// The torrent library panics when it cannot open a udp6 tracker socket,
+		// which crashes the Add call while the manager lock is held.
+		slog.Info("IPv6 is not available on this host; torrent IPv6 disabled")
+		cfg.DisableIPv6 = true
+	}
 	cfg.DataDir = dir
 	cfg.DefaultStorage = &guardedStorage{base: fs, dir: dir}
 	if cfg.Slogger == nil {
@@ -1768,5 +1775,15 @@ func (m *Manager) ConnectPeer(hash string, addr net.Addr) error {
 // FFmpeg is the ffmpeg binary used to remux containers browsers cannot open
 // directly (for example MKV with HEVC). Empty when unavailable.
 var FFmpeg, _ = exec.LookPath("ffmpeg")
+
+// ipv6Available reports whether this host can open an IPv6 UDP socket.
+func ipv6Available() bool {
+	c, err := net.ListenPacket("udp6", ":0")
+	if err != nil {
+		return false
+	}
+	_ = c.Close()
+	return true
+}
 
 func directExt(ext string) bool { return ext == ".mp4" || ext == ".m4v" || ext == ".webm" }

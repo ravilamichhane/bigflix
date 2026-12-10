@@ -59,6 +59,9 @@ func runOnce() error {
 		return err
 	}
 	defer db.Close()
+	pruneCtx, stopPrune := context.WithCancel(context.Background())
+	defer stopPrune()
+	go pruneSnapshots(pruneCtx, db)
 	service, err := catalog.New(db, env("YTS_API_URL", "https://movies-api.accel.li/api/v2/"), os.Getenv("TMDB_READ_TOKEN"))
 	if err != nil {
 		return err
@@ -119,5 +122,27 @@ func runOnce() error {
 		err := server.Shutdown(shutdown)
 		_ = server.Close()
 		return err
+	}
+}
+
+// pruneSnapshots drops cached provider responses older than 30 days, at startup
+// and then daily, so the SQLite file does not grow without bound.
+func pruneSnapshots(ctx context.Context, db *database.Store) {
+	const maxAge = 30 * 24 * time.Hour
+	tick := time.NewTicker(24 * time.Hour)
+	defer tick.Stop()
+	for {
+		if n, err := db.PruneSnapshots(ctx, maxAge); err != nil {
+			if ctx.Err() == nil {
+				slog.Warn("could not prune cached snapshots", "error", err)
+			}
+		} else if n > 0 {
+			slog.Info("pruned old cached snapshots", "rows", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
 	}
 }

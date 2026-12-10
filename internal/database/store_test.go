@@ -102,3 +102,37 @@ func TestConfigAndWatchProgress(t *testing.T) {
 		t.Fatalf("unexpected continue watching order: %+v", cw)
 	}
 }
+
+func TestOpenAppliesPragmasAndPrunesSnapshots(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "dir with space", "bigflix.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+	var mode string
+	if err := store.db.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&mode); err != nil || mode != "wal" {
+		t.Fatalf("journal_mode = %q, %v; want wal", mode, err)
+	}
+	var busy int
+	if err := store.db.QueryRowContext(ctx, "PRAGMA busy_timeout").Scan(&busy); err != nil || busy != 5000 {
+		t.Fatalf("busy_timeout = %d, %v; want 5000", busy, err)
+	}
+	now := time.Now()
+	if err := store.Put(ctx, "old", []byte("x"), now.Add(-40*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Put(ctx, "fresh", []byte("y"), now); err != nil {
+		t.Fatal(err)
+	}
+	n, err := store.PruneSnapshots(ctx, 30*24*time.Hour)
+	if err != nil || n != 1 {
+		t.Fatalf("PruneSnapshots removed %d, %v; want 1", n, err)
+	}
+	if _, _, err := store.Get(ctx, "old"); err != sql.ErrNoRows {
+		t.Fatalf("old snapshot still present: %v", err)
+	}
+	if b, _, err := store.Get(ctx, "fresh"); err != nil || string(b) != "y" {
+		t.Fatalf("fresh snapshot lost: %q, %v", b, err)
+	}
+}
