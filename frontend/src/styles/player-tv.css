@@ -692,3 +692,17 @@ html.tv .hero-dots button.is-active {
 .detail-hero {
   overflow: clip;
 }
+
+html.tv .row {
+  --row-card-w: clamp(
+    180px,
+    calc((100vw - 2 * var(--gutter) - (var(--row-cols) - 1) * var(--row-gap)) / var(--row-cols)),
+    320px
+  );
+}
+
+.poster-type,
+.poster-rating {
+  white-space: nowrap;
+  line-height: 1.45;
+}

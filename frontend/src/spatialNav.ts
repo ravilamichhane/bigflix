@@ -34,7 +34,9 @@ function isVisible(el: HTMLElement): boolean {
 }
 
 export function focusableIn(root: ParentNode): HTMLElement[] {
-  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(isVisible);
+  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+    (el) => el.getAttribute("tabindex") !== "-1" && isVisible(el),
+  );
 }
 
 function scopeFor(el: Element | null): ParentNode {

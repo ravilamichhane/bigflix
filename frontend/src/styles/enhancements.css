@@ -823,10 +823,21 @@
   margin: 0 calc(50% - 50vw);
 }
 
+/* Card width comes from the viewport (the track is full-bleed), so the
+   gutters are subtracted exactly once. Flex items with a fixed basis never
+   shrink to fit, so a row always scrolls instead of squeezing its cards. */
+.row {
+  --row-card-w: clamp(
+    136px,
+    calc((100vw - 2 * var(--gutter) - (var(--row-cols) - 1) * var(--row-gap)) / var(--row-cols)),
+    260px
+  );
+}
+
 .row-track {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: calc((100% - (var(--row-cols) - 1) * var(--row-gap) - 2 * var(--gutter)) / var(--row-cols));
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
   gap: var(--row-gap);
   padding: 8px var(--gutter) 6px;
   overflow-x: auto;
@@ -841,8 +852,16 @@
 }
 
 .row-item {
-  scroll-snap-align: start;
+  flex: 0 0 var(--row-card-w);
+  width: var(--row-card-w);
   min-width: 0;
+  scroll-snap-align: start;
+}
+
+/* Trailing spacer so the last card can scroll fully clear of the edge. */
+.row-track::after {
+  content: "";
+  flex: 0 0 1px;
 }
 
 .row-item > .poster-card {
@@ -1107,10 +1126,13 @@
     --row-gap: 12px;
   }
 
+  .row {
+    --row-card-w: calc((100vw - 28px - 1.4 * var(--row-gap)) / 2.4);
+  }
+
   .row-track {
     padding-inline: 14px;
     scroll-padding-inline: 14px;
-    grid-auto-columns: calc((100% - (var(--row-cols) - 1) * var(--row-gap) - 28px) / var(--row-cols));
   }
 
   .row-title h2 {
@@ -1158,4 +1180,25 @@
 
 .browse-head[hidden] {
   display: none;
+}
+
+/* Wide screens: use the room instead of a narrow centred column. */
+@media (min-width: 1600px) {
+  :root {
+    --max-width: 1560px;
+  }
+
+  .row {
+    --row-cols: 7;
+  }
+}
+
+@media (min-width: 2200px) {
+  :root {
+    --max-width: 2000px;
+  }
+
+  .row {
+    --row-cols: 8;
+  }
 }
